@@ -1,0 +1,28 @@
+version: '3.8'
+
+services:
+  api:
+    build: .
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./data:/app/data
+      - ./output:/app/output
+    environment:
+      - PYTHONUNBUFFERED=1
+    command: python api/main.py
+    # 启用自动重启
+    restart: unless-stopped
+
+  # 可选：添加一个用于构建索引的服务
+  build-index:
+    build: .
+    volumes:
+      - ./data:/app/data
+      - ./output:/app/output
+    environment:
+      - PYTHONUNBUFFERED=1
+    # 需要时手动运行：docker-compose run build-index python build_index.py --create-sample
+    command: python build_index.py --create-sample
+    # 不自动启动，需要手动调用
+    profiles: ["build"]
