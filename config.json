@@ -1,0 +1,7 @@
+{
+  "model_name": "BAAI/bge-base-zh",
+  "use_bge_prefix": true,
+  "index_type": "flat",
+  "embedding_dim": 768,
+  "version": "1.0"
+}

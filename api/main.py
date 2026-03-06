@@ -17,6 +17,7 @@ sys.path.insert(0, str(project_root))
 
 from vector.vector_store import VectorStore
 from parser.export_json import JsonExporter
+from config_manager import ConfigManager
 
 
 # ============ 数据模型 ============
@@ -69,11 +70,29 @@ def init_vector_store(index_path: str = "data/vector_index") -> None:
 
     try:
         print(f"正在加载向量索引: {index_path}")
+        
+        # 加载配置
+        config = ConfigManager()
+        use_bge_prefix = config.get("use_bge_prefix", True)
+        
+        print(f"配置:")
+        print(f"  • 模型: {config.get('model_name')}")
+        print(f"  • BGE前缀: {'启用' if use_bge_prefix else '禁用'}")
+        
+        # 加载向量存储（会自动从文件中读取use_bge_prefix设置）
         vector_store = VectorStore.load(index_path)
+        
         print("✓ 向量索引加载成功")
+        print(f"  • FAQ 数量: {len(vector_store.faqs)}")
+        print(f"  • 向量维度: {vector_store.embedding_dim}")
+        print(f"  • 索引类型: {vector_store.index_type}")
+        print(f"  • BGE前缀模式: {'启用' if vector_store.use_bge_prefix else '禁用'}")
+        
     except Exception as e:
         print(f"✗ 加载向量索引失败: {e}")
         print("提示: 请先运行 build_index.py 构建向量索引")
+        print("     python build_index.py --create-sample")
+        print("     python build_index.py")
 
 
 # ============ API 端点 ============
@@ -164,10 +183,15 @@ async def get_stats():
             detail="向量存储未初始化"
         )
 
+    config = ConfigManager()
+    
     return {
         "total_faqs": len(vector_store.faqs),
         "embedding_dim": vector_store.embedding_dim,
-        "index_type": vector_store.index_type
+        "index_type": vector_store.index_type,
+        "model_name": config.get("model_name", "BAAI/bge-base-zh"),
+        "use_bge_prefix": vector_store.use_bge_prefix,
+        "bge_prefix_status": "启用" if vector_store.use_bge_prefix else "禁用"
     }
 
 

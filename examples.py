@@ -88,9 +88,9 @@ def example_3_embedding():
         "如何预防低血糖？"
     ]
 
-    # 生成向量
+    # 生成向量（使用 BGE model，需要使用 passage 前缀）
     print(f"\n为 {len(questions)} 个问题生成向量...")
-    embeddings = embedding_model.encode_batch(questions)
+    embeddings = embedding_model.encode_batch_passages(questions)
 
     print(f"✓ 向量维度: {embeddings.shape}")
     print(f"  向量矩阵形状: ({len(questions)}, {embedding_model.get_embedding_dim()})")

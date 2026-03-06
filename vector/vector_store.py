@@ -20,7 +20,8 @@ class VectorStore:
         self,
         embedding_model: Optional[EmbeddingModel] = None,
         embedding_dim: int = 384,
-        index_type: str = "flat"
+        index_type: str = "flat",
+        use_bge_prefix: bool = True
     ):
         """
         初始化向量存储
@@ -29,10 +30,12 @@ class VectorStore:
             embedding_model: EmbeddingModel 实例，如果为 None 则自动创建
             embedding_dim: 向量维度
             index_type: 索引类型，"flat" 或 "ivf"
+            use_bge_prefix: 是否使用 BGE 的 query: 和 passage: 前缀
         """
         self.embedding_model = embedding_model or EmbeddingModel()
         self.embedding_dim = self.embedding_model.get_embedding_dim()
         self.index_type = index_type
+        self.use_bge_prefix = use_bge_prefix
 
         # 创建 FAISS 索引
         if index_type == "flat":
@@ -64,7 +67,16 @@ class VectorStore:
 
         # 生成向量
         print(f"正在为 {len(questions)} 个问题生成向量...")
-        self.embeddings = self.embedding_model.encode_batch(questions)
+        print(f"  使用 BGE 前缀: {'是' if self.use_bge_prefix else '否'}")
+        
+        if self.use_bge_prefix:
+            # 使用 BGE passage 前缀以获得最佳召回质量
+            self.embeddings = self.embedding_model.encode_batch_passages(questions)
+            print("  前缀: passage: {text}")
+        else:
+            # 不使用前缀
+            self.embeddings = self.embedding_model.encode_batch(questions)
+            print("  前缀: 无")
 
         # 添加到索引
         print("正在添加向量到索引...")
@@ -97,7 +109,12 @@ class VectorStore:
             raise RuntimeError("向量库是空的，请先调用 add_faqs 方法")
 
         # 编码查询
-        query_embedding = self.embedding_model.encode(query)
+        if self.use_bge_prefix:
+            # 使用 BGE query 前缀以获得最佳召回质量
+            query_embedding = self.embedding_model.encode_queries(query)
+        else:
+            # 不使用前缀
+            query_embedding = self.embedding_model.encode(query)
 
         # 搜索
         distances, indices = self.index.search(
@@ -143,7 +160,8 @@ class VectorStore:
             "faqs": self.faqs,
             "embeddings": self.embeddings,
             "index_type": self.index_type,
-            "embedding_dim": self.embedding_dim
+            "embedding_dim": self.embedding_dim,
+            "use_bge_prefix": self.use_bge_prefix
         }
 
         data_file = str(save_path) + ".pkl"
@@ -152,6 +170,7 @@ class VectorStore:
 
         print(f"✓ 已保存向量索引到 {index_file}")
         print(f"✓ 已保存 FAQ 数据到 {data_file}")
+        print(f"  BGE前缀: {'启用' if self.use_bge_prefix else '禁用'}")
 
     @classmethod
     def load(
@@ -180,17 +199,22 @@ class VectorStore:
         index_file = str(load_path) + ".index"
         index = faiss.read_index(index_file)
 
+        # 获取 use_bge_prefix 设置（向后兼容）
+        use_bge_prefix = data.get("use_bge_prefix", True)
+
         # 创建 VectorStore 实例
         store = cls(
             embedding_model=embedding_model,
             embedding_dim=data["embedding_dim"],
-            index_type=data["index_type"]
+            index_type=data["index_type"],
+            use_bge_prefix=use_bge_prefix
         )
         store.index = index
         store.faqs = data["faqs"]
         store.embeddings = data["embeddings"]
 
         print(f"✓ 已加载向量索引 (包含 {len(store.faqs)} 个 FAQ)")
+        print(f"  BGE前缀: {'启用' if store.use_bge_prefix else '禁用'}")
         return store
 
 

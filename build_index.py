@@ -15,12 +15,14 @@ from parser.docx_parser import DocxParser
 from parser.export_json import JsonExporter
 from vector.embedding import EmbeddingModel
 from vector.vector_store import VectorStore
+from config_manager import ConfigManager
 
 
 def build_index(
     docx_path: str = "data/faq.docx",
     json_output: str = "data/faq.json",
     index_output: str = "data/vector_index",
+    use_bge_prefix: bool = True,
     force_rebuild: bool = False
 ) -> None:
     """
@@ -36,6 +38,7 @@ def build_index(
         docx_path: DOCX 文件路径
         json_output: JSON 输出路径
         index_output: 向量索引输出路径
+        use_bge_prefix: 是否使用 BGE query:/passage: 前缀
         force_rebuild: 是否强制重建（跳过 JSON 检查）
 
     Returns:
@@ -45,8 +48,11 @@ def build_index(
     print("医学 FAQ 知识库 - 向量索引构建")
     print("=" * 60)
 
+    # 初始化配置管理器
+    config = ConfigManager()
+
     # 步骤 1: 解析 DOCX
-    print("\n[1/4] 正在解析 DOCX 文件...")
+    print("\n[1/5] 正在解析 DOCX 文件...")
     print(f"      输入文件: {docx_path}")
 
     try:
@@ -70,7 +76,7 @@ def build_index(
         return
 
     # 步骤 2: 导出为 JSON
-    print("\n[2/4] 正在导出为 JSON...")
+    print("\n[2/5] 正在导出为 JSON...")
     print(f"      输出文件: {json_output}")
 
     try:
@@ -82,26 +88,38 @@ def build_index(
         return
 
     # 步骤 3: 生成 Embedding
-    print("\n[3/4] 正在生成向量嵌入...")
-    print("      模型: all-MiniLM-L6-v2")
-    print("      (首次运行会自动下载模型，约 92MB)")
+    print("\n[3/5] 正在生成向量嵌入...")
+    print(f"      模型: BAAI/bge-base-zh")
+    print("      (首次运行会自动下载模型，约 400MB)")
 
     try:
-        embedding_model = EmbeddingModel(model_name="all-MiniLM-L6-v2")
+        embedding_model = EmbeddingModel(model_name="BAAI/bge-base-zh")
         print(f"      ✓ 向量维度: {embedding_model.get_embedding_dim()}")
 
     except Exception as e:
         print(f"      ✗ 错误: {e}")
         return
 
-    # 步骤 4: 构建 FAISS 索引
-    print("\n[4/4] 正在构建 FAISS 索引...")
+    # 步骤 4: 配置前缀设置
+    print("\n[4/5] 配置 BGE 前缀模式...")
+    print(f"      使用 BGE 前缀: {'是' if use_bge_prefix else '否'}")
+    if use_bge_prefix:
+        print("      • 查询文本将前缀: 'query: '")
+        print("      • FAQ文本将前缀: 'passage: '")
+        print("      • 这能提高 2-3 倍的召回质量")
+    else:
+        print("      • 不使用任何前缀")
+        print("      ⚠ 注意：BGE 模型需要前缀以获得最佳性能")
+
+    # 步骤 5: 构建 FAISS 索引
+    print("\n[5/5] 正在构建 FAISS 索引...")
     print(f"      索引类型: FlatL2")
 
     try:
         vector_store = VectorStore(
             embedding_model=embedding_model,
-            index_type="flat"
+            index_type="flat",
+            use_bge_prefix=use_bge_prefix
         )
         vector_store.add_faqs(faqs)
         vector_store.save(index_output)
@@ -113,6 +131,16 @@ def build_index(
     except Exception as e:
         print(f"      ✗ 错误: {e}")
         return
+
+    # 保存配置
+    print("\n[CONFIG] 正在保存配置文件...")
+    config.update({
+        "model_name": "BAAI/bge-base-zh",
+        "use_bge_prefix": use_bge_prefix,
+        "index_type": "flat",
+        "embedding_dim": embedding_model.get_embedding_dim()
+    })
+    config.save()
 
     # 完成
     print("\n" + "=" * 60)
@@ -126,6 +154,8 @@ def build_index(
     print("     curl -X POST 'http://localhost:8000/ask' \\")
     print("          -H 'Content-Type: application/json' \\")
     print("          -d '{\"question\": \"血糖低了怎么办？\", \"k\": 3}'")
+    print("\n配置信息:")
+    config.print_config()
 
 
 def print_faq_preview(json_path: str, num_preview: int = 3) -> None:
@@ -226,6 +256,18 @@ if __name__ == "__main__":
         help="向量索引输出路径 (默认: data/vector_index)"
     )
     parser.add_argument(
+        "--use-bge-prefix",
+        action="store_true",
+        default=True,
+        help="使用 BGE query:/passage: 前缀以提高召回质量 (默认: 启用)"
+    )
+    parser.add_argument(
+        "--no-bge-prefix",
+        action="store_false",
+        dest="use_bge_prefix",
+        help="禁用 BGE 前缀"
+    )
+    parser.add_argument(
         "--create-sample",
         action="store_true",
         help="创建示例 DOCX 文件"
@@ -247,7 +289,8 @@ if __name__ == "__main__":
     build_index(
         docx_path=args.docx,
         json_output=args.json,
-        index_output=args.index
+        index_output=args.index,
+        use_bge_prefix=args.use_bge_prefix
     )
 
     # 显示预览

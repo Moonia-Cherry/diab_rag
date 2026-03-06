@@ -7,24 +7,25 @@ from typing import List, Union
 import numpy as np
 from sentence_transformers import SentenceTransformer
 
+import torch
+
 
 class EmbeddingModel:
-    """嵌入式向量模型"""
 
-    def __init__(self, model_name: str = "all-MiniLM-L6-v2"):
-        """
-        初始化 Embedding 模型
+    def __init__(self, model_name="BAAI/bge-base-zh"):
 
-        Args:
-            model_name: 模型名称，默认使用 all-MiniLM-L6-v2
-                       其他可选模型:
-                       - "all-mpnet-base-v2" (更好的质量，更大)
-                       - "paraphrase-multilingual-MiniLM-L12-v2" (支持多语言)
-        """
-        self.model_name = model_name
-        self.model = SentenceTransformer(model_name)
+        device = "cuda" if torch.cuda.is_available() else "cpu"
+
+        self.model = SentenceTransformer(
+            model_name,
+            device=device
+        )
+
         self.embedding_dim = self.model.get_sentence_embedding_dimension()
-        print(f"✓ 已加载模型: {model_name} (维度: {self.embedding_dim})")
+
+        print(f"✓ 模型: {model_name}")
+        print(f"✓ 维度: {self.embedding_dim}")
+        print(f"✓ 设备: {device}")
 
     def encode(self, texts: Union[str, List[str]]) -> np.ndarray:
         """
@@ -42,6 +43,63 @@ class EmbeddingModel:
             texts = [texts]
 
         embeddings = self.model.encode(texts, show_progress_bar=False)
+        return embeddings
+
+    def encode_queries(self, queries: Union[str, List[str]]) -> np.ndarray:
+        """
+        编码查询文本（使用 BGE query 前缀）
+
+        Args:
+            queries: 查询文本，字符串或列表
+
+        Returns:
+            np.ndarray: 查询向量
+        """
+        if isinstance(queries, str):
+            queries = [queries]
+
+        # BGE 模型要求查询使用 "query: " 前缀
+        queries_with_prefix = [f"query: {q}" for q in queries]
+        embeddings = self.model.encode(queries_with_prefix, show_progress_bar=False)
+        return embeddings
+
+    def encode_passages(self, passages: Union[str, List[str]]) -> np.ndarray:
+        """
+        编码文档/段落文本（使用 BGE passage 前缀）
+
+        Args:
+            passages: 文档/段落文本，字符串或列表
+
+        Returns:
+            np.ndarray: 文档向量
+        """
+        if isinstance(passages, str):
+            passages = [passages]
+
+        # BGE 模型要求文档使用 "passage: " 前缀
+        passages_with_prefix = [f"passage: {p}" for p in passages]
+        embeddings = self.model.encode(passages_with_prefix, show_progress_bar=False)
+        return embeddings
+
+    def encode_batch_passages(self, passages: List[str], batch_size: int = 32, show_progress: bool = True) -> np.ndarray:
+        """
+        批量编码文档文本（使用 BGE passage 前缀）
+
+        Args:
+            passages: 文档/段落文本列表
+            batch_size: 批次大小
+            show_progress: 是否显示进度条
+
+        Returns:
+            np.ndarray: 向量矩阵
+        """
+        # BGE 模型要求文档使用 "passage: " 前缀
+        passages_with_prefix = [f"passage: {p}" for p in passages]
+        embeddings = self.model.encode(
+            passages_with_prefix,
+            batch_size=batch_size,
+            show_progress_bar=show_progress
+        )
         return embeddings
 
     def encode_batch(
