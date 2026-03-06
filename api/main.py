@@ -8,6 +8,9 @@ from pathlib import Path
 from typing import List, Optional
 
 from fastapi import FastAPI, HTTPException
+from fastapi.staticfiles import StaticFiles
+from fastapi.responses import FileResponse
+from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 import uvicorn
 
@@ -53,6 +56,15 @@ app = FastAPI(
     title="医学 FAQ 知识库",
     description="基于语义搜索的医学问答系统",
     version="1.0.0"
+)
+
+# 添加 CORS 支持（允许跨域请求）
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
 )
 
 # 全局向量存储实例
@@ -105,14 +117,21 @@ async def startup_event():
 
 @app.get("/")
 async def root():
-    """根端点"""
-    return {
-        "message": "欢迎使用医学 FAQ 知识库",
-        "api": "/docs",
-        "endpoints": [
-            "POST /ask - 提问"
-        ]
-    }
+    """根端点 - 提供前端页面"""
+    frontend_path = Path(__file__).parent / "frontend.html"
+    if frontend_path.exists():
+        return FileResponse(frontend_path, media_type="text/html; charset=utf-8")
+    else:
+        return {
+            "message": "欢迎使用医学 FAQ 知识库",
+            "api": "/docs",
+            "endpoints": [
+                "POST /ask - 提问",
+                "GET /stats - 统计信息",
+                "GET /faqs - FAQ 列表"
+            ],
+            "frontend": "访问 http://localhost:8000/ 使用前端"
+        }
 
 
 @app.post("/ask", response_model=FAQResponse)
@@ -247,9 +266,14 @@ def load_faqs_from_json(json_path: str) -> bool:
 
 if __name__ == "__main__":
     # 启动 FastAPI 服务器
+    print("\n" + "="*60)
     print("启动医学 FAQ 知识库服务器...")
-    print("API 文档访问: http://localhost:8000/docs")
-    print("Redoc 文档访问: http://localhost:8000/redoc")
+    print("="*60)
+    print("\n📱 前端页面: http://localhost:8000")
+    print("📚 API 文档: http://localhost:8000/docs")
+    print("📖 Redoc 文档: http://localhost:8000/redoc")
+    print("\n按 CTRL+C 停止服务器")
+    print("="*60 + "\n")
 
     uvicorn.run(
         app,
